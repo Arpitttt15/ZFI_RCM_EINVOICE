@@ -1,0 +1,4 @@
+@EndUserText.label: 'Service Definition for RCM E-Invoice'
+define service ZSD_EINV_RCM {
+  expose ZC_BILLING_INV_RCM;
+}

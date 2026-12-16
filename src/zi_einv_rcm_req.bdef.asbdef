@@ -1,0 +1,120 @@
+
+managed implementation in class zbp_i_einv_rcm_req unique;
+
+strict ( 2 );
+
+define behavior for ZI_EINV_RCM_REQ
+alias RcmRequest
+persistent table zteinv_rcm_req
+with additional save and cleanup with full data
+lock master
+authorization master ( none )
+
+{
+  create;
+
+  internal update;
+
+  action RunSimulation
+    parameter ZA_EINV_RCM_SIM_IN;
+
+  action ClaimForSubmission;
+
+  action CompleteSubmission;
+
+  association _Payload { create; }
+
+  field ( readonly : update )
+  CompanyCode,
+  AccountingDocument,
+  FiscalYear,
+  DocumentType;
+
+  field ( mandatory : create )
+  BusinessPlace,
+  RecipientGSTIN,
+  SelfInvoiceNumber,
+  SelfInvoiceDate,
+  ProcessingMode,
+  RequestStatus,
+  CreatedBy,
+  CreationDate,
+  CreationTime;
+
+  validation validateSimulation on save
+  {
+    create;
+    update;
+  }
+
+  validation validatePayloadPair on save
+  {
+    create;
+  }
+
+  mapping for zteinv_rcm_req
+    {
+      CompanyCode        = bukrs;
+      AccountingDocument = docno;
+      FiscalYear         = doc_year;
+      DocumentType       = doc_type;
+      BusinessPlace      = bupla;
+      RecipientGSTIN     = gstin;
+      SelfInvoiceNumber  = odn;
+      SelfInvoiceDate    = odn_date;
+      ProcessingMode     = proc_mode;
+      RequestStatus      = req_status;
+      AttemptCount       = attempt_count;
+      CreatedBy          = created_by;
+      CreationDate       = created_on;
+      CreationTime       = created_at;
+      ChangedDate        = changed_on;
+      ChangedTime        = changed_at;
+    }
+}
+
+
+define behavior for ZI_EINV_RCM_REQ_PAYLOAD
+alias RequestPayload
+
+persistent table ztsd_einv_json
+
+lock dependent by _Request
+authorization dependent by _Request
+
+{
+  association _Request;
+
+  field ( readonly )
+  CompanyCode,
+  AccountingDocument,
+  FiscalYear,
+  DocumentType,
+  EwbJson,
+  CancellationJson,
+  EwbCancellationJson;
+
+  field ( mandatory : create )
+  CreationDate,
+  CreationTime,
+  JsonPayload;
+
+  validation validatePayloadOrigin on save
+  {
+    create;
+  }
+
+  mapping for ztsd_einv_json
+    {
+      CompanyCode         = bukrs;
+      AccountingDocument  = docno;
+      FiscalYear          = doc_year;
+      DocumentType        = doc_type;
+      CreationDate        = erdat;
+      CreationTime        = uzeit;
+      JsonPayload         = einv_json;
+      EwbJson             = ewb_json;
+      CancellationJson    = einv_can_json;
+      EwbCancellationJson = ewb_can_json;
+    }
+}

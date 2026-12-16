@@ -1,0 +1,22 @@
+unmanaged implementation in class zbp_i_billing_inv_rcm unique;
+strict ( 2 );
+
+define behavior for ZI_BILLING_INV_RCM alias RCMInvoice
+lock master
+authorization master ( none )
+{
+  field ( readonly ) BillingDocument, CompanyCode, FiscalYear;
+
+  action ( features : instance ) JSON result [1] ZA_EINV_RCM_JSON_OUT;
+  action ( features : instance ) CreateIRN;
+
+  action ClaimIRN result [1] $self;
+  action DispatchIRN result [1] $self;
+  action RecoverIRN result [1] $self;
+
+  action ( features : instance ) CIRN parameter ZA_EINV_RCM_CANCEL;
+  action DispatchCancelIRN result [1] $self;
+  action RecoverCancelIRN result [1] $self;
+
+  action StageSimulation;
+}

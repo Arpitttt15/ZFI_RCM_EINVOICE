@@ -1,0 +1,9 @@
+@EndUserText.label: 'RCM Business Place Address Authorization'
+@MappingRole: true
+
+define role ZR_EINV_RCM_BP_ADDR
+{
+  grant select on ZI_EINV_RCM_BP_ADDR
+    where inheriting conditions from entity I_BusinessPlace
+      replacing { root with _BusinessPlace };
+}

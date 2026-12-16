@@ -1,0 +1,44 @@
+managed implementation in class zbp_i_einv_rcm_store unique;
+
+strict ( 2 );
+
+define behavior for ZI_EINV_RCM_STORE
+alias JsonStore
+
+persistent table ztsd_einv_json
+
+lock master
+authorization master ( none )
+
+{
+  create ( precheck );
+
+  validation rejectLegacyCreate on save
+  {
+    create;
+  }
+
+  field ( mandatory : create )
+  CreationDate,
+  CreationTime,
+  JsonPayload;
+
+  field ( readonly )
+  EwbJson,
+  CancellationJson,
+  EwbCancellationJson;
+
+  mapping for ztsd_einv_json
+    {
+      CompanyCode         = bukrs;
+      AccountingDocument  = docno;
+      FiscalYear          = doc_year;
+      DocumentType        = doc_type;
+      CreationDate        = erdat;
+      CreationTime        = uzeit;
+      JsonPayload         = einv_json;
+      EwbJson             = ewb_json;
+      CancellationJson    = einv_can_json;
+      EwbCancellationJson = ewb_can_json;
+    }
+}
