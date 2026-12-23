@@ -52,6 +52,8 @@ CLASS ltc_cancel DEFINITION
       RETURNING
         VALUE(rv_json) TYPE string.
 
+    METHODS test_cancel_response_clock FOR TESTING.
+
 ENDCLASS.
 
 
@@ -253,7 +255,7 @@ CLASS ltc_cancel IMPLEMENTATION.
 
   ENDMETHOD.
 
-    METHOD make_request.
+  METHOD make_request.
 
     rs_request = VALUE #(
       client        = sy-mandt
@@ -311,6 +313,15 @@ CLASS ltc_cancel IMPLEMENTATION.
       )
     ).
 
+    "Valid RCM credit note
+    cl_abap_unit_assert=>assert_initial(
+      act = zcl_einv_rcm_cancel=>validate_original_invoice(
+        is_request           = make_request( iv_type = 'VN' )
+        iv_json              = make_json( iv_einv_type = 'CRN' )
+        iv_expected_doc_type = 'CRN'
+      )
+    ).
+
     DATA lt_invalid TYPE STANDARD TABLE OF string
                     WITH EMPTY KEY.
 
@@ -318,7 +329,6 @@ CLASS ltc_cancel IMPLEMENTATION.
       ( `` )
       ( `{}` )
       ( `not-json` )
-      ( make_json( iv_einv_type = 'CRN' ) )
       ( make_json( iv_einv_type = 'DBN' ) )
       ( make_json( iv_einv_type = `` ) )
       ( make_json( iv_supply = 'B2B' ) )
@@ -445,55 +455,65 @@ CLASS ltc_cancel IMPLEMENTATION.
                   WITH EMPTY KEY.
 
     lt_cases = VALUE #(
-      ( doc_type = 'RE'
-        json_type = 'INV'
-        current_type = 'INV'
-        supply = 'RCMDOM' )
+  ( doc_type = 'RE'
+    json_type = 'INV'
+    current_type = 'INV'
+    supply = 'RCMDOM' )
 
-      ( doc_type = 'VI'
-        json_type = 'INV'
-        current_type = 'INV'
-        supply = 'RCMIMP' )
+  ( doc_type = 'VI'
+    json_type = 'INV'
+    current_type = 'INV'
+    supply = 'RCMIMP' )
 
-      ( doc_type = 'RE'
-        json_type = 'CRN'
-        current_type = 'INV'
-        supply = 'RCMDOM'
-        expected_error =
-          'Cancellation is permitted only for RCM invoices.' )
+  ( doc_type = 'RR'
+    json_type = 'CRN'
+    current_type = 'CRN'
+    supply = 'RCMDOM' )
 
-      ( doc_type = 'VI'
-        json_type = 'CRN'
-        current_type = 'INV'
-        supply = 'RCMDOM'
-        expected_error =
-          'Cancellation is permitted only for RCM invoices.' )
+  ( doc_type = 'VN'
+    json_type = 'CRN'
+    current_type = 'CRN'
+    supply = 'RCMDOM' )
 
-      ( doc_type = 'RE'
-        json_type = 'INV'
-        current_type = 'CRN'
-        supply = 'RCMDOM'
-        expected_error =
-          'The original IRN or RCM eligibility could not be verified.' )
+  ( doc_type = 'RE'
+    json_type = 'CRN'
+    current_type = 'INV'
+    supply = 'RCMDOM'
+    expected_error =
+      'Original RCM statutory document type mismatch.' )
 
-      ( doc_type = 'VI'
-        current_type = 'INV'
-        supply = 'RCMDOM'
-        expected_error =
-          'Original generation JSON is missing or not unique.' )
-    ).
+  ( doc_type = 'VI'
+    json_type = 'CRN'
+    current_type = 'INV'
+    supply = 'RCMDOM'
+    expected_error =
+      'Original RCM statutory document type mismatch.' )
+
+  ( doc_type = 'RE'
+    json_type = 'INV'
+    current_type = 'CRN'
+    supply = 'RCMDOM'
+    expected_error =
+      'Original RCM statutory document type mismatch.' )
+
+  ( doc_type = 'VI'
+    current_type = 'INV'
+    supply = 'RCMDOM'
+    expected_error =
+      'Original generation JSON is missing or not unique.' )
+).
 
     DATA:
-      lt_request TYPE STANDARD TABLE OF
+      lt_request      TYPE STANDARD TABLE OF
         zteinv_rcm_req WITH EMPTY KEY,
 
-      lt_irn TYPE STANDARD TABLE OF
+      lt_irn          TYPE STANDARD TABLE OF
         zei_invrefnum WITH EMPTY KEY,
 
-      lt_json TYPE STANDARD TABLE OF
+      lt_json         TYPE STANDARD TABLE OF
         ztsd_einv_json WITH EMPTY KEY,
 
-      lt_header TYPE STANDARD TABLE OF
+      lt_header       TYPE STANDARD TABLE OF
         zi_billing_inv_rcm WITH EMPTY KEY,
 
       lt_registration TYPE STANDARD TABLE OF
@@ -638,6 +658,97 @@ CLASS ltc_cancel IMPLEMENTATION.
       mo_sql->destroy( ).
       CLEAR mo_sql.
     ENDIF.
+
+  ENDMETHOD.
+
+    METHOD test_cancel_response_clock.
+
+    TEST-INJECTION cancel_response_clock.
+      lv_now = '20261216121141'.
+    END-TEST-INJECTION.
+
+    TYPES:
+      BEGIN OF ty_case,
+        description TYPE string,
+        ack_date    TYPE string,
+        cancel_date TYPE string,
+        expected    TYPE abap_bool,
+      END OF ty_case.
+
+    DATA lt_cases TYPE STANDARD TABLE OF ty_case
+                  WITH EMPTY KEY.
+
+    lt_cases = VALUE #(
+
+      ( description = 'Normal cancellation'
+        ack_date    = '2026-12-16 17:40:33'
+        cancel_date = '2026-12-16 17:41:40'
+        expected    = abap_true )
+
+      ( description = 'Observed 19-second clock skew'
+        ack_date    = '2026-12-16 17:40:33'
+        cancel_date = '2026-12-16 17:42:00'
+        expected    = abap_true )
+
+      ( description = '60-second clock skew'
+        ack_date    = '2026-12-16 17:40:33'
+        cancel_date = '2026-12-16 17:42:41'
+        expected    = abap_true )
+
+      ( description = '61-second clock skew'
+        ack_date    = '2026-12-16 17:40:33'
+        cancel_date = '2026-12-16 17:42:42'
+        expected    = abap_false )
+
+      ( description = 'Cancellation before acknowledgment'
+        ack_date    = '2026-12-16 17:40:33'
+        cancel_date = '2026-12-16 17:40:32'
+        expected    = abap_false )
+
+      ( description = 'Within 24 hours by one second'
+        ack_date    = '2026-12-15 17:41:42'
+        cancel_date = '2026-12-16 17:41:41'
+        expected    = abap_true )
+
+      ( description = 'Exactly 24 hours'
+        ack_date    = '2026-12-15 17:41:41'
+        cancel_date = '2026-12-16 17:41:41'
+        expected    = abap_false )
+
+      ( description = 'Clock skew cannot extend 24 hours'
+        ack_date    = '2026-12-15 17:42:00'
+        cancel_date = '2026-12-16 17:42:00'
+        expected    = abap_false )
+
+      ( description = 'Future original acknowledgment'
+        ack_date    = '2026-12-16 17:41:42'
+        cancel_date = '2026-12-16 17:42:00'
+        expected    = abap_false )
+
+      ( description = 'Invalid cancellation timestamp'
+        ack_date    = '2026-12-16 17:40:33'
+        cancel_date = 'INVALID'
+        expected    = abap_false )
+
+      ( description = 'Valid historical cancellation'
+        ack_date    = '2026-12-14 17:40:33'
+        cancel_date = '2026-12-14 17:42:00'
+        expected    = abap_true )
+
+    ).
+
+    LOOP AT lt_cases INTO DATA(ls_case).
+
+      cl_abap_unit_assert=>assert_equals(
+        act = zcl_einv_rcm_cancel=>is_authoritative_date_valid(
+          im_ack_date    = ls_case-ack_date
+          im_cancel_date = ls_case-cancel_date
+        )
+        exp = ls_case-expected
+        msg = ls_case-description
+      ).
+
+    ENDLOOP.
 
   ENDMETHOD.
 

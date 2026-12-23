@@ -3378,7 +3378,7 @@ CLASS ltc_rap_result_save IMPLEMENTATION.
         `"LglNm":"Test Foreign Supplier",` &&
         `"Addr1":"Test Foreign Address",` &&
         `"Loc":"Hong Kong",` &&
-        `"Stcd":"96"`
+`"Stcd":"96","Pin":999999`
 
       ELSE
         `"Gstin":"URP",` &&

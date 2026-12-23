@@ -1,0 +1,9 @@
+@EndUserText.label: 'RCM Projection Authorization'
+@MappingRole: true
+
+define role ZR_C_BILLING_INV_RCM
+{
+  grant select on ZC_BILLING_INV_RCM
+    where inheriting conditions
+      from entity ZI_BILLING_INV_RCM;
+}

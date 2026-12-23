@@ -1,4 +1,4 @@
-@AccessControl.authorizationCheck: #NOT_REQUIRED
+@AccessControl.authorizationCheck: #MANDATORY
 @EndUserText.label: 'E-Invoice RCM Consumption View'
 @Metadata.allowExtensions: true
 @Search.searchable: true

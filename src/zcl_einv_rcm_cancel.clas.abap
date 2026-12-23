@@ -42,7 +42,7 @@ CLASS zcl_einv_rcm_cancel DEFINITION
     " processing and integration testing are completed.
     "==================================================
     CONSTANTS gc_live_cancel_enabled
-      TYPE abap_bool VALUE abap_false.
+      TYPE abap_bool VALUE abap_true.
 
     "Temporary sandbox response capture control
     CONSTANTS gc_sandbox_capture_enabled
@@ -51,6 +51,9 @@ CLASS zcl_einv_rcm_cancel DEFINITION
     "No default interpretation of provider AckDt.
     CONSTANTS gc_provider_ack_zone TYPE c LENGTH 3 VALUE 'IST'.
     CONSTANTS gc_provider_cancel_zone TYPE c LENGTH 3 VALUE 'IST'.
+    "Maximum provider response clock-skew tolerance in seconds
+    CONSTANTS gc_cancel_clock_skew
+      TYPE i VALUE 60.
 
     CLASS-METHODS get_live_blocker
       IMPORTING
@@ -146,7 +149,13 @@ CLASS zcl_einv_rcm_cancel IMPLEMENTATION.
 
 
   METHOD is_live_cancel_enabled.
-    rv_enabled = gc_live_cancel_enabled.
+
+    rv_enabled = xsdbool(
+      gc_live_cancel_enabled = abap_true
+      AND zcl_einv_rcm_request=>is_productive_enabled( )
+            = abap_true
+    ).
+
   ENDMETHOD.
 
 
@@ -437,26 +446,23 @@ CLASS zcl_einv_rcm_cancel IMPLEMENTATION.
   METHOD get_live_blocker.
     CLEAR rv_message.
 
-    "Controlled sandbox cancellation scope
-    IF sy-sysid <> 'ELN'
-       OR sy-mandt <> '100'
-       OR im_bukrs <> '1000'
-       OR im_year <> '2026'
-       OR im_docno IS INITIAL
-       OR im_docno = '0000000000'
-       OR iv_recovery = abap_true
-       OR ( im_type <> 'RE'
-            AND im_type <> 'VI'
-            AND im_type <> 'RR'
-            AND im_type <> 'VN' ).
+    "Controlled live cancellation scope
+    IF iv_recovery = abap_true
+       OR zcl_einv_rcm_request=>is_live_document_allowed(
+            im_bukrs = im_bukrs
+            im_docno = im_docno
+            im_year  = im_year
+            im_type  = im_type
+          ) <> abap_true.
 
       rv_message =
-        'Document is outside the permitted sandbox cancellation scope.'.
+        'Live cancellation is not permitted or recovery is disabled.'.
+
       RETURN.
 
     ENDIF.
 
-    IF gc_live_cancel_enabled <> abap_true
+    IF is_live_cancel_enabled( ) <> abap_true
        OR zcl_einv_rcm_request=>is_productive_enabled( ) <> abap_true
        OR zcl_einv_rcm=>is_live_irn_enabled( ) <> abap_true.
       rv_message = 'Live IRN cancellation is disabled.'.
@@ -516,36 +522,74 @@ CLASS zcl_einv_rcm_cancel IMPLEMENTATION.
 
   METHOD is_authoritative_date_valid.
 
-    IF gc_provider_ack_zone IS INITIAL OR gc_provider_cancel_zone IS INITIAL.
+    rv_valid = abap_false.
+
+    IF gc_provider_ack_zone IS INITIAL
+       OR gc_provider_cancel_zone IS INITIAL.
       RETURN.
     ENDIF.
 
     DATA lv_now TYPE timestamp.
-    GET TIME STAMP FIELD lv_now.
+
+    TEST-SEAM cancel_response_clock.
+      GET TIME STAMP FIELD lv_now.
+    END-TEST-SEAM.
+
+    "Validate original acknowledgment without tolerance
     DATA(ls_ack) = zcl_einv_rcm_cancel_check=>check_window(
       im_ack_date = im_ack_date
       im_ack_zone = CONV string( gc_provider_ack_zone )
-      im_now_utc = lv_now
-    ).
-    DATA(ls_cancellation) = zcl_einv_rcm_cancel_check=>check_window(
-      im_ack_date = im_cancel_date
-      im_ack_zone = CONV string( gc_provider_cancel_zone )
-      im_now_utc = lv_now
+      im_now_utc  = lv_now
     ).
 
-    IF ( ls_ack-allowed <> abap_true
-         AND ls_ack-error_code <> 'CANCEL_WINDOW_EXPIRED' )
-       OR ( ls_cancellation-allowed <> abap_true
-            AND ls_cancellation-error_code <> 'CANCEL_WINDOW_EXPIRED' ).
+    IF ls_ack-allowed <> abap_true
+       AND ls_ack-error_code <> 'CANCEL_WINDOW_EXPIRED'.
       RETURN.
     ENDIF.
 
+    "Validate authoritative provider cancellation timestamp
+    DATA(ls_cancellation) =
+      zcl_einv_rcm_cancel_check=>check_window(
+        im_ack_date = im_cancel_date
+        im_ack_zone = CONV string( gc_provider_cancel_zone )
+        im_now_utc  = lv_now
+      ).
+
+    IF ls_cancellation-allowed <> abap_true.
+
+      CASE ls_cancellation-error_code.
+
+        WHEN 'CANCEL_WINDOW_EXPIRED'.
+          "Historical cancellation timestamp remains valid
+          "subject to the original statutory window.
+
+        WHEN 'ACK_IN_FUTURE'.
+
+          "Allow bounded provider clock skew only
+          "during cancellation response validation.
+          IF ls_cancellation-age_seconds < - gc_cancel_clock_skew.
+            RETURN.
+          ENDIF.
+
+        WHEN OTHERS.
+          RETURN.
+
+      ENDCASE.
+
+    ENDIF.
+
+    "Enforce actual elapsed time between acknowledgment
+    "and provider cancellation without extending 24 hours.
     DATA lv_elapsed TYPE p LENGTH 16 DECIMALS 0.
 
-    lv_elapsed = ls_ack-age_seconds - ls_cancellation-age_seconds.
+    lv_elapsed =
+        ls_ack-age_seconds
+      - ls_cancellation-age_seconds.
 
     rv_valid = xsdbool(
-      lv_elapsed >= 0 AND lv_elapsed < zcl_einv_rcm_cancel_check=>gc_limit_seconds
+      lv_elapsed >= 0
+      AND lv_elapsed <
+          zcl_einv_rcm_cancel_check=>gc_limit_seconds
     ).
 
   ENDMETHOD.

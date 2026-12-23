@@ -1,4 +1,4 @@
-@AccessControl.authorizationCheck: #NOT_REQUIRED
+@AccessControl.authorizationCheck: #MANDATORY
 @EndUserText.label: 'E-Invoice RCM Interface'
 @Metadata.ignorePropagatedAnnotations: true
 define root view entity ZI_BILLING_INV_RCM

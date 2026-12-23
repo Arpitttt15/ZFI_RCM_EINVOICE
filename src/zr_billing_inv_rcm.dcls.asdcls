@@ -1,0 +1,15 @@
+@EndUserText.label: 'RCM Organizational Authorization'
+@MappingRole: true
+define role ZR_BILLING_INV_RCM
+{
+  grant select on ZI_BILLING_INV_RCM
+    where
+      ( CompanyCode, BusinessPlace ) =
+        aspect pfcg_auth(
+          Z_RCM_ORG,
+          ZRCM_BUKRS,
+          ZRCM_BUPLA,
+          ACTVT = '03'
+        )
+      and BusinessPlace <> '';
+}

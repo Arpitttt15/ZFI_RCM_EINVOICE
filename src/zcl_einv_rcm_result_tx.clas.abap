@@ -952,9 +952,9 @@ CLASS zcl_einv_rcm_result_tx IMPLEMENTATION.
 
   METHOD stage_rap_dispatch.
 
-        "Controlled sandbox generation dispatch restriction
+    "Controlled live execution dispatch restriction
     IF iv_recovery = abap_true
-       OR zcl_einv_rcm_request=>is_sandbox_generation_allowed(
+       OR zcl_einv_rcm_request=>is_live_document_allowed(
             im_bukrs = im_bukrs
             im_docno = im_docno
             im_year  = im_year
@@ -962,7 +962,7 @@ CLASS zcl_einv_rcm_result_tx IMPLEMENTATION.
           ) <> abap_true.
 
       rs_result-message =
-        'Only designated sandbox initial dispatch is permitted.'.
+        'Live dispatch is not permitted or recovery is disabled.'.
 
       RETURN.
 
@@ -1340,8 +1340,8 @@ CLASS zcl_einv_rcm_result_tx IMPLEMENTATION.
 
   METHOD stage_rap_claim.
 
-        "Controlled sandbox generation claim restriction
-    IF zcl_einv_rcm_request=>is_sandbox_generation_allowed(
+    "Controlled live execution claim restriction
+    IF zcl_einv_rcm_request=>is_live_document_allowed(
          im_bukrs = im_bukrs
          im_docno = im_docno
          im_year  = im_year
@@ -1351,12 +1351,11 @@ CLASS zcl_einv_rcm_result_tx IMPLEMENTATION.
       rs_result-outcome = 'BLOCKED'.
 
       rs_result-message =
-        'Only designated sandbox claims are permitted.'.
+        'Document is outside the permitted live claim scope.'.
 
       RETURN.
 
     ENDIF.
-
     IF is_rap_claim_enabled( ) <> abap_true.
       rs_result-outcome = 'BLOCKED'.
       rs_result-message = 'Productive RAP claim is unavailable.'.
@@ -2045,15 +2044,14 @@ CLASS zcl_einv_rcm_result_tx IMPLEMENTATION.
     ENDIF.
 
     "==================================================
-    " Private isolated ABAP Unit execution
-    "
-    " Both actual productive switches must remain OFF.
+    "Effective live execution switches must remain OFF
+    "in the current tenant.
     "==================================================
     IF zcl_einv_rcm_request=>is_productive_enabled( )
          <> abap_false
 
-       OR zcl_einv_rcm=>gc_live_irn_enabled
-            <> abap_false
+       OR zcl_einv_rcm=>is_live_irn_enabled( )
+     <> abap_false
 
        OR gv_worker_running <> abap_true
 

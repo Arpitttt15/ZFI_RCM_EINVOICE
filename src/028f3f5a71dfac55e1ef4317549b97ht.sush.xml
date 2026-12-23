@@ -13,11 +13,78 @@
     <USOBX>
      <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
      <TYPE>HT</TYPE>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <OKFLAG>Y</OKFLAG>
+    </USOBX>
+    <USOBX>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
      <OBJECT>S_SERVICE</OBJECT>
      <OKFLAG>X</OKFLAG>
     </USOBX>
+    <USOBX>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <OKFLAG>Y</OKFLAG>
+    </USOBX>
    </USOBX>
+   <USOBT>
+    <USOBT>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <FIELD>ACTVT</FIELD>
+     <LOW>03</LOW>
+    </USOBT>
+    <USOBT>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <FIELD>BUKRS</FIELD>
+     <LOW>$BUKRS</LOW>
+    </USOBT>
+    <USOBT>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <FIELD>BUPLA</FIELD>
+    </USOBT>
+    <USOBT>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <FIELD>ACTVT</FIELD>
+     <LOW>03</LOW>
+    </USOBT>
+    <USOBT>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <FIELD>ZRCM_BUKRS</FIELD>
+    </USOBT>
+    <USOBT>
+     <NAME>028F3F5A71DFAC55E1EF4317549B97</NAME>
+     <TYPE>HT</TYPE>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <FIELD>ZRCM_BUPLA</FIELD>
+    </USOBT>
+   </USOBT>
    <USOBX_EXT>
+    <item>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <TTEXT>Accounting Document: Authorization for Business Place</TTEXT>
+     <OCLSS>FI</OCLSS>
+     <OKFLAG>Y</OKFLAG>
+     <DEVCLASS>ID-FI-BUPLA-CORE</DEVCLASS>
+     <PS_POSID>FI-LOC-BUP</PS_POSID>
+     <CI_TEXT>Check/Maintain</CI_TEXT>
+     <CH_TEXT>Check</CH_TEXT>
+     <PR_TEXT>Yes</PR_TEXT>
+     <EXCEP>3</EXCEP>
+     <EXCEP_TX>Okay</EXCEP_TX>
+     <EXCEP_ICON>@08@</EXCEP_ICON>
+    </item>
     <item>
      <OBJECT>S_SERVICE</OBJECT>
      <TTEXT>Check at Start of External Services</TTEXT>
@@ -32,7 +99,56 @@
      <EXCEP_TX>Okay</EXCEP_TX>
      <EXCEP_ICON>@08@</EXCEP_ICON>
     </item>
+    <item>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <TTEXT>RCM Company Code and Business Place Authorization</TTEXT>
+     <OCLSS>CPAE</OCLSS>
+     <OKFLAG>Y</OKFLAG>
+     <DEVCLASS>ZFI_RCM_EINVOICE</DEVCLASS>
+     <CI_TEXT>Check/Maintain</CI_TEXT>
+     <CH_TEXT>Check</CH_TEXT>
+     <PR_TEXT>Yes</PR_TEXT>
+     <EXCEP>3</EXCEP>
+     <EXCEP_TX>Okay</EXCEP_TX>
+     <EXCEP_ICON>@08@</EXCEP_ICON>
+    </item>
    </USOBX_EXT>
+   <USOBT_EXT>
+    <item>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <TTEXT>Accounting Document: Authorization for Business Place</TTEXT>
+     <FIELD>ACTVT</FIELD>
+     <LOW>03</LOW>
+    </item>
+    <item>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <TTEXT>Accounting Document: Authorization for Business Place</TTEXT>
+     <FIELD>BUKRS</FIELD>
+     <LOW>$BUKRS</LOW>
+     <DISABLE>X</DISABLE>
+    </item>
+    <item>
+     <OBJECT>F_BUK_BUPL</OBJECT>
+     <TTEXT>Accounting Document: Authorization for Business Place</TTEXT>
+     <FIELD>BUPLA</FIELD>
+    </item>
+    <item>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <TTEXT>RCM Company Code and Business Place Authorization</TTEXT>
+     <FIELD>ACTVT</FIELD>
+     <LOW>03</LOW>
+    </item>
+    <item>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <TTEXT>RCM Company Code and Business Place Authorization</TTEXT>
+     <FIELD>ZRCM_BUKRS</FIELD>
+    </item>
+    <item>
+     <OBJECT>Z_RCM_ORG</OBJECT>
+     <TTEXT>RCM Company Code and Business Place Authorization</TTEXT>
+     <FIELD>ZRCM_BUPLA</FIELD>
+    </item>
+   </USOBT_EXT>
   </asx:values>
  </asx:abap>
 </abapGit>

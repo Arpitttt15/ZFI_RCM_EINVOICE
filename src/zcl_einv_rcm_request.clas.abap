@@ -48,13 +48,15 @@ CLASS zcl_einv_rcm_request DEFINITION
 
     CLASS-METHODS is_productive_state_allowed
       IMPORTING
-        is_request        TYPE zi_einv_rcm_req
-        iv_json           TYPE string
-        iv_dispatch       TYPE abap_bool DEFAULT abap_false
+        is_request         TYPE zi_einv_rcm_req
+        iv_json            TYPE string
+        iv_dispatch        TYPE abap_bool DEFAULT abap_false
+        iv_save_validation TYPE abap_bool DEFAULT abap_false
       RETURNING
-        VALUE(rv_allowed) TYPE abap_bool.
+        VALUE(rv_allowed)  TYPE abap_bool.
 
-    CLASS-METHODS is_sandbox_generation_allowed
+
+    CLASS-METHODS is_live_document_allowed
       IMPORTING
         im_bukrs          TYPE bukrs
         im_docno          TYPE zei_j_1ig_docno
@@ -75,7 +77,13 @@ CLASS zcl_einv_rcm_request DEFINITION
     "==================================================
 
     CONSTANTS gc_productive_enabled
+   TYPE abap_bool VALUE abap_true.
+
+    CONSTANTS gc_customizing_enabled
       TYPE abap_bool VALUE abap_true.
+
+    CONSTANTS gc_production_enabled
+      TYPE abap_bool VALUE abap_false.
 
     "==================================================
     " JSON validation structures
@@ -199,7 +207,17 @@ CLASS zcl_einv_rcm_request IMPLEMENTATION.
 
   METHOD is_productive_enabled.
 
-    rv_enabled = gc_productive_enabled.
+    rv_enabled = xsdbool(
+      gc_productive_enabled = abap_true
+      AND sy-mandt = '100'
+      AND (
+        ( sy-sysid = 'ELN'
+          AND gc_customizing_enabled = abap_true )
+        OR
+        ( sy-sysid = 'FYU'
+          AND gc_production_enabled = abap_true )
+      )
+    ).
 
   ENDMETHOD.
 
@@ -343,9 +361,9 @@ CLASS zcl_einv_rcm_request IMPLEMENTATION.
       RETURN.
 
     ENDIF.
-    "Temporary controlled sandbox generation scope
+    "Controlled live execution scope
     IF im_mode = 'P'
-       AND is_sandbox_generation_allowed(
+       AND is_live_document_allowed(
              im_bukrs = im_bukrs
              im_docno = im_docno
              im_year  = im_year
@@ -353,7 +371,7 @@ CLASS zcl_einv_rcm_request IMPLEMENTATION.
            ) <> abap_true.
 
       rs_result-message =
-        'Only designated sandbox documents are permitted.'.
+        'Document is outside the permitted live execution scope.'.
 
       RETURN.
 
@@ -945,6 +963,15 @@ CLASS zcl_einv_rcm_request IMPLEMENTATION.
 
     rv_allowed = abap_false.
 
+    IF iv_save_validation = abap_true
+   AND ( iv_dispatch = abap_true
+      OR ( is_request-requeststatus <> 'QUEUED'
+       AND is_request-requeststatus <> 'PROCESSING' ) ).
+
+      RETURN.
+
+    ENDIF.
+
     "==================================================
     " STEP 01 - Controlled RAP execution validation
     "==================================================
@@ -956,10 +983,10 @@ CLASS zcl_einv_rcm_request IMPLEMENTATION.
 
     ENDIF.
 
-    "Enforce sandbox scope during productive RAP validation.
+    "Enforce live execution scope during productive RAP validation.
     "Preserve isolated ABAP Unit execution.
     IF is_productive_enabled( ) = abap_true
-       AND is_sandbox_generation_allowed(
+       AND is_live_document_allowed(
              im_bukrs = is_request-companycode
              im_docno = is_request-accountingdocument
              im_year  = is_request-fiscalyear
@@ -1060,16 +1087,17 @@ CLASS zcl_einv_rcm_request IMPLEMENTATION.
 
     DATA(lo_rcm) = NEW zcl_einv_rcm( ).
 
-    lo_rcm->get_document_data(
-      EXPORTING
-        im_bukrs   = is_request-companycode
-        im_docno   = is_request-accountingdocument
-        im_year    = is_request-fiscalyear
-      IMPORTING
-        es_header  = ls_source_header
-        ev_status  = lv_source_status
-        ev_message = lv_source_message
-    ).
+    lo_rcm->get_document_data_core(
+  EXPORTING
+    im_bukrs    = is_request-companycode
+    im_docno    = is_request-accountingdocument
+    im_year     = is_request-fiscalyear
+    iv_internal = iv_save_validation
+  IMPORTING
+    es_header   = ls_source_header
+    ev_status   = lv_source_status
+    ev_message  = lv_source_message
+).
 
     IF lv_source_status <> zcl_einv_rcm=>gc_success.
 
@@ -1791,19 +1819,21 @@ CLASS zcl_einv_rcm_request IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD is_sandbox_generation_allowed.
+  METHOD is_live_document_allowed.
 
     rv_allowed = xsdbool(
-      sy-sysid = 'ELN'
+      ( sy-sysid = 'ELN' OR sy-sysid = 'FYU' )
       AND sy-mandt = '100'
-      AND im_bukrs = '1000'
-      AND im_year = '2026'
+      AND im_bukrs IS NOT INITIAL
+      AND im_bukrs <> 'TST0'
       AND im_docno IS NOT INITIAL
       AND im_docno <> '0000000000'
+      AND im_year IS NOT INITIAL
       AND is_productive_document_type(
             iv_document_type = im_type
           ) = abap_true
     ).
 
   ENDMETHOD.
+
 ENDCLASS.

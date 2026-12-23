@@ -11,7 +11,7 @@ lock master
 authorization master ( none )
 
 {
-  create;
+  create ( precheck );
 
   internal update;
 

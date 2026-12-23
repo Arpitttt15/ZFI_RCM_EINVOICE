@@ -22,7 +22,7 @@ CLASS ltc_request_document_type DEFINITION
       test_productive_switches_off   FOR TESTING,
       test_inv_crn_payload_policy    FOR TESTING,
       test_crn_simulation_rejected   FOR TESTING,
-      test_sandbox_generation_scope  FOR TESTING.
+      test_live_document_scope       FOR TESTING.
 
     METHODS assert_simulation_rejected
       IMPORTING
@@ -621,7 +621,7 @@ CLASS ltc_request_document_type IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD test_sandbox_generation_scope.
+  METHOD test_live_document_scope.
 
     TYPES:
       BEGIN OF ty_case,
@@ -636,13 +636,13 @@ CLASS ltc_request_document_type IMPLEMENTATION.
                   WITH EMPTY KEY.
 
     DATA(lv_allowed) = xsdbool(
-      sy-sysid = 'ELN'
+      ( sy-sysid = 'ELN' OR sy-sysid = 'FYU' )
       AND sy-mandt = '100'
     ).
 
     lt_cases = VALUE #(
 
-      "Supported document types with arbitrary document numbers
+      "Supported document types
       ( bukrs = '1000' docno = '1900000099'
         gjahr = '2026' doc_type = 'VI' allowed = lv_allowed )
 
@@ -655,13 +655,17 @@ CLASS ltc_request_document_type IMPLEMENTATION.
       ( bukrs = '1000' docno = '0100000099'
         gjahr = '2026' doc_type = 'RR' allowed = lv_allowed )
 
-      "Incorrect company code
+      "Alternative company code
       ( bukrs = '2000' docno = '1900000099'
-        gjahr = '2026' doc_type = 'VI' )
+        gjahr = '2026' doc_type = 'VI' allowed = lv_allowed )
 
-      "Incorrect fiscal year
+      "Alternative fiscal year
       ( bukrs = '1000' docno = '1900000099'
-        gjahr = '2025' doc_type = 'VI' )
+        gjahr = '2027' doc_type = 'VI' allowed = lv_allowed )
+
+      "Excluded test company
+      ( bukrs = 'TST0' docno = '1900000099'
+        gjahr = '2026' doc_type = 'VI' )
 
       "Unsupported document type
       ( bukrs = '1000' docno = '1900000099'
@@ -693,14 +697,14 @@ CLASS ltc_request_document_type IMPLEMENTATION.
     LOOP AT lt_cases INTO DATA(ls_case).
 
       cl_abap_unit_assert=>assert_equals(
-        act = zcl_einv_rcm_request=>is_sandbox_generation_allowed(
+        act = zcl_einv_rcm_request=>is_live_document_allowed(
                 im_bukrs = ls_case-bukrs
                 im_docno = ls_case-docno
                 im_year  = ls_case-gjahr
                 im_type  = ls_case-doc_type
               )
         exp = ls_case-allowed
-        msg = |Sandbox scope: { sy-sysid }/{ sy-mandt }/| &&
+        msg = |Live scope: { sy-sysid }/{ sy-mandt }/| &&
               |{ ls_case-bukrs }/{ ls_case-docno }/| &&
               |{ ls_case-gjahr }/{ ls_case-doc_type }|
       ).
@@ -708,5 +712,4 @@ CLASS ltc_request_document_type IMPLEMENTATION.
     ENDLOOP.
 
   ENDMETHOD.
-
 ENDCLASS.

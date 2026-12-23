@@ -33,6 +33,10 @@ CLASS lhc_rcmrequest DEFINITION
       IMPORTING keys
                   FOR ACTION rcmrequest~completesubmission.
 
+    METHODS precheck_create
+      FOR PRECHECK
+      IMPORTING entities FOR CREATE rcmrequest.
+
 ENDCLASS.
 
 
@@ -142,10 +146,11 @@ CLASS lhc_rcmrequest IMPLEMENTATION.
               WHEN 'QUEUED'.
 
                 lv_allowed =
-                  zcl_einv_rcm_request=>is_productive_state_allowed(
-                    is_request = ls_request
-                    iv_json    = lt_prod_payload[ 1 ]-jsonpayload
-                  ).
+  zcl_einv_rcm_request=>is_productive_state_allowed(
+    is_request         = ls_request
+    iv_json            = lt_prod_payload[ 1 ]-jsonpayload
+    iv_save_validation = abap_true
+  ).
 
               WHEN 'PROCESSING'.
 
@@ -154,10 +159,11 @@ CLASS lhc_rcmrequest IMPLEMENTATION.
                    ) = abap_true.
 
                   lv_allowed =
-                    zcl_einv_rcm_request=>is_productive_state_allowed(
-                      is_request = ls_request
-                      iv_json    = lt_prod_payload[ 1 ]-jsonpayload
-                    ).
+  zcl_einv_rcm_request=>is_productive_state_allowed(
+    is_request         = ls_request
+    iv_json            = lt_prod_payload[ 1 ]-jsonpayload
+    iv_save_validation = abap_true
+  ).
 
                 ENDIF.
 
@@ -926,6 +932,42 @@ CLASS lhc_rcmrequest IMPLEMENTATION.
 
     "No HTTP execution.
     "No explicit COMMIT or ROLLBACK.
+
+  ENDMETHOD.
+
+  METHOD precheck_create.
+
+    LOOP AT entities INTO DATA(ls_entity).
+
+      CHECK ls_entity-processingmode = 'P'.
+
+      SELECT SINGLE billingdocument
+        FROM zi_billing_inv_rcm
+        WHERE companycode        = @ls_entity-companycode
+          AND billingdocument    = @ls_entity-accountingdocument
+          AND fiscalyear         = @ls_entity-fiscalyear
+          AND billingdocumenttype = @ls_entity-documenttype
+          AND businessplace      = @ls_entity-businessplace
+        INTO @DATA(lv_document).
+
+      IF sy-subrc <> 0.
+
+        APPEND VALUE #(
+          %cid = ls_entity-%cid
+          %fail-cause = if_abap_behv=>cause-unspecific
+        ) TO failed-rcmrequest.
+
+        APPEND VALUE #(
+          %cid = ls_entity-%cid
+          %msg = new_message_with_text(
+            severity = if_abap_behv_message=>severity-error
+            text = 'RCM document not found or not authorized.'
+          )
+        ) TO reported-rcmrequest.
+
+      ENDIF.
+
+    ENDLOOP.
 
   ENDMETHOD.
 

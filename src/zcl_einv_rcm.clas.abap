@@ -2,7 +2,8 @@ CLASS zcl_einv_rcm DEFINITION
   PUBLIC
   FINAL
   CREATE PUBLIC
-  GLOBAL FRIENDS zcl_einv_rcm_result_tx.
+  GLOBAL FRIENDS zcl_einv_rcm_result_tx
+                 zcl_einv_rcm_request.
   PUBLIC SECTION.
     INTERFACES if_oo_adt_classrun.
     CONSTANTS:
@@ -284,7 +285,7 @@ CLASS zcl_einv_rcm DEFINITION
       RETURNING
         VALUE(rv_json) TYPE string.
     CONSTANTS gc_live_irn_enabled
-TYPE abap_bool VALUE abap_true.
+        TYPE abap_bool VALUE abap_true.
 
     METHODS submit_irn_http
       IMPORTING
@@ -297,14 +298,44 @@ TYPE abap_bool VALUE abap_true.
       RETURNING
         VALUE(rs_result) TYPE ty_http_result.
 
+    METHODS get_document_data_core
+      IMPORTING
+        im_bukrs    TYPE bukrs
+        im_docno    TYPE zei_j_1ig_docno
+        im_year     TYPE gjahr
+        iv_internal TYPE abap_bool
+      EXPORTING
+        es_header   TYPE ty_header
+        et_items    TYPE ty_items
+        et_taxes    TYPE ty_taxes
+        ev_status   TYPE c
+        ev_message  TYPE string.
+
 ENDCLASS.
 
 
 
 CLASS zcl_einv_rcm IMPLEMENTATION.
 
-
   METHOD get_document_data.
+
+    get_document_data_core(
+      EXPORTING
+        im_bukrs    = im_bukrs
+        im_docno    = im_docno
+        im_year     = im_year
+        iv_internal = abap_false
+      IMPORTING
+        es_header   = es_header
+        et_items    = et_items
+        et_taxes    = et_taxes
+        ev_status   = ev_status
+        ev_message  = ev_message
+    ).
+
+  ENDMETHOD.
+
+  METHOD get_document_data_core.
     CLEAR:
       es_header,
       et_items,
@@ -312,94 +343,42 @@ CLASS zcl_einv_rcm IMPLEMENTATION.
       ev_message.
     ev_status = gc_error.
     " Read RCM document header
-    SELECT *
-      FROM zi_billing_inv_rcm
-      WHERE companycode     = @im_bukrs
-        AND billingdocument = @im_docno
-        AND fiscalyear      = @im_year
-      INTO TABLE @DATA(lt_headers).
+    DATA lt_headers TYPE STANDARD TABLE OF
+  zi_billing_inv_rcm WITH EMPTY KEY.
+
+    IF iv_internal = abap_true.
+
+      SELECT *
+        FROM zi_billing_inv_rcm WITH PRIVILEGED ACCESS
+        WHERE companycode     = @im_bukrs
+          AND billingdocument = @im_docno
+          AND fiscalyear      = @im_year
+        INTO TABLE @lt_headers.
+
+    ELSE.
+
+      SELECT *
+        FROM zi_billing_inv_rcm
+        WHERE companycode     = @im_bukrs
+          AND billingdocument = @im_docno
+          AND fiscalyear      = @im_year
+        INTO TABLE @lt_headers.
+
+    ENDIF.
     IF lt_headers IS INITIAL.
-      SELECT SINGLE accountingdocumenttype
-        FROM i_journalentry
-        WHERE companycode        = @im_bukrs
-          AND accountingdocument = @im_docno
-          AND fiscalyear         = @im_year
-        INTO @DATA(lv_document_type).
-      IF sy-subrc <> 0.
-        ev_message = |Accounting document { im_docno } not found.|.
-        RETURN.
-      ENDIF.
-      IF lv_document_type <> 'RE'
-   AND lv_document_type <> 'VI'
-   AND lv_document_type <> 'RR'
-   AND lv_document_type <> 'VN'.
 
-        ev_message = |Document type { lv_document_type } is not supported.|.
-        RETURN.
-
-      ENDIF.
-
-      SELECT * FROM zi_einv_rcm_agg
-        WHERE companycode        = @im_bukrs
-          AND accountingdocument = @im_docno
-          AND fiscalyear         = @im_year
-        INTO TABLE @DATA(lt_tax_check).
-      IF lt_tax_check IS INITIAL.
-        ev_message = |No RCM liability found for { im_docno }.|.
-        RETURN.
-      ENDIF.
-      IF lines( lt_tax_check ) <> 1.
-        ev_message = |Multiple RCM tax currency groups for { im_docno }.|.
-        RETURN.
-      ENDIF.
-      DATA(ls_tax_check) = lt_tax_check[ 1 ].
-
-      SELECT * FROM zi_einv_rcm_supplier
-        WHERE companycode        = @im_bukrs
-          AND accountingdocument = @im_docno
-          AND fiscalyear         = @im_year
-          AND companycodecurrency = @ls_tax_check-companycodecurrency
-        INTO TABLE @DATA(lt_supplier_check).
-      IF lines( lt_supplier_check ) <> 1.
-        ev_message = |Supplier determination failed for { im_docno }.|.
-        RETURN.
-      ENDIF.
-      DATA(ls_supplier_check) = lt_supplier_check[ 1 ].
-      IF ls_supplier_check-suppliercount <> 1
-         OR ls_supplier_check-supplier IS INITIAL.
-        ev_message = 'Supplier is missing or not unique.'.
-        RETURN.
-      ENDIF.
-
-      SELECT * FROM zi_einv_rcm_gstin
-        WHERE supplier = @ls_supplier_check-supplier
-        INTO TABLE @DATA(lt_gstin_check).
-      IF lt_gstin_check IS INITIAL.
-        ev_message = |GST registration data missing for supplier | &&
-                     |{ ls_supplier_check-supplier }.|.
-        RETURN.
-      ENDIF.
-      IF lines( lt_gstin_check ) <> 1.
-        ev_message = |Multiple GST registration records for supplier | &&
-                     |{ ls_supplier_check-supplier }.|.
-        RETURN.
-      ENDIF.
-      DATA(ls_gstin_check) = lt_gstin_check[ 1 ].
-      IF ls_gstin_check-isunregistered <> abap_true.
-        ev_message = |Document { im_docno } excluded: supplier | &&
-                     |{ ls_supplier_check-supplier } is not classified | &&
-                     |as unregistered. GSTIN: | &&
-                     |{ ls_gstin_check-suppliergstin }.|.
-        RETURN.
-      ENDIF.
-      ev_message = |Document { im_docno } missing from root CDS despite | &&
-                   |basic eligibility. Check remaining joins.|.
+      ev_message =
+        'RCM document not found or not authorized.'.
       RETURN.
+
     ELSEIF lines( lt_headers ) > 1.
+
       ev_message = |Duplicate RCM document { im_docno }. | &&
                    |Header record count: { lines( lt_headers ) }.|.
       RETURN.
+
     ENDIF.
+
     es_header = lt_headers[ 1 ].
     " Document type validation
     IF es_header-billingdocumenttype <> 'RE'
@@ -3207,7 +3186,7 @@ CLASS zcl_einv_rcm IMPLEMENTATION.
     " STEP 01 - Live API safety restriction
     "====================================================
 
-    IF gc_live_irn_enabled <> abap_true.
+    IF is_live_irn_enabled( ) <> abap_true.
 
       rs_result-status = 'B'.
 
@@ -3219,11 +3198,11 @@ CLASS zcl_einv_rcm IMPLEMENTATION.
     ENDIF.
 
     "====================================================
-    " STEP 01A - Controlled sandbox generation scope
+    " STEP 01A - Controlled live generation scope
     "====================================================
 
     IF iv_recovery = abap_true
-       OR zcl_einv_rcm_request=>is_sandbox_generation_allowed(
+       OR zcl_einv_rcm_request=>is_live_document_allowed(
             im_bukrs = im_bukrs
             im_docno = im_docno
             im_year  = im_year
@@ -3233,7 +3212,7 @@ CLASS zcl_einv_rcm IMPLEMENTATION.
       rs_result-status = 'B'.
 
       rs_result-message =
-        'Only designated sandbox initial submissions are permitted.'.
+        'Live IRN submission is not permitted or recovery is disabled.'.
 
       RETURN.
 
@@ -3542,7 +3521,11 @@ CLASS zcl_einv_rcm IMPLEMENTATION.
 
   METHOD is_live_irn_enabled.
 
-    rv_enabled = gc_live_irn_enabled.
+    rv_enabled = xsdbool(
+      gc_live_irn_enabled = abap_true
+      AND zcl_einv_rcm_request=>is_productive_enabled( )
+            = abap_true
+    ).
 
   ENDMETHOD.
 ENDCLASS.
